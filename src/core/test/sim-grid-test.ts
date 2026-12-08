@@ -10,7 +10,7 @@ describe('A SimGrid', function() {
 
 	it('should parse & serialize correctly', function() {
 
-		let source = resource('city - large developed.sc4');
+		let source = resource('City - Large developed.sc4');
 		if (!fs.existsSync(source)) {
 			this.skip();
 			return;
