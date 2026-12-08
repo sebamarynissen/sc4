@@ -17,7 +17,7 @@ describe('A DBPF file', function() {
 
 	it('parses from a file', function() {
 
-		let file = resource('cement.sc4lot');
+		let file = resource('cement.SC4Lot');
 
 		// Parse the dbpf.
 		let dbpf = new DBPF(file);
@@ -35,8 +35,8 @@ describe('A DBPF file', function() {
 
 	it('parses from a file object', async function() {
 
-		let filePath = resource('cement.sc4lot');
-		let buffer = fs.readFileSync(resource('cement.sc4lot'));
+		let filePath = resource('cement.SC4Lot');
+		let buffer = fs.readFileSync(resource('cement.SC4Lot'));
 		let blob = new Blob([buffer]);
 		let file = new File([blob], filePath);
 		let dbpf = new DBPF(file);
@@ -54,7 +54,7 @@ describe('A DBPF file', function() {
 
 	it('parses from a buffer', function() {
 
-		let file = resource('cement.sc4lot');
+		let file = resource('cement.SC4Lot');
 		let buff = fs.readFileSync(file);
 		let dbpf = new DBPF(buff);
 
@@ -83,7 +83,7 @@ describe('A DBPF file', function() {
 	it('asynchronously parses a DBPF', async function() {
 
 		let dbpf = new DBPF({
-			file: resource('cement.sc4lot'),
+			file: resource('cement.SC4Lot'),
 			parse: false,
 		});
 		await dbpf.parseAsync();
@@ -102,7 +102,7 @@ describe('A DBPF file', function() {
 	it('frees memory the DBPF is taking up', function() {
 
 		// Read in the DBPF and make sure all entries are properly read.
-		let file = resource('cement.sc4lot');
+		let file = resource('cement.SC4Lot');
 		let buffer = fs.readFileSync(file);
 		let dbpf = new DBPF({ file, buffer });
 		expect(dbpf.buffer).to.be.ok;
@@ -132,7 +132,7 @@ describe('A DBPF file', function() {
 	});
 
 	it('correctly serializes to a buffer', function() {
-		let file = resource('cement.sc4lot');
+		let file = resource('cement.SC4Lot');
 		let dbpf = new DBPF(file);
 
 		// Serialize the DBPF into a buffer and immediately parse again so 
@@ -203,7 +203,7 @@ describe('A DBPF file', function() {
 
 	it('does not perform simultaneous raw reads', async function() {
 
-		let dbpf = new DBPF(resource('cement.sc4lot'));
+		let dbpf = new DBPF(resource('cement.SC4Lot'));
 		let entry = dbpf.find({ type: FileType.Exemplar })!;
 		
 		let tasks = [
@@ -218,7 +218,7 @@ describe('A DBPF file', function() {
 
 	it('does not perform simultaneous decompressions', async function() {
 
-		let dbpf = new DBPF(resource('cement.sc4lot'));
+		let dbpf = new DBPF(resource('cement.SC4Lot'));
 		let entry = dbpf.find({ type: FileType.Exemplar })!;
 		let tasks = [
 			entry.decompressAsync(),
@@ -232,7 +232,7 @@ describe('A DBPF file', function() {
 
 	it('does not perform simultaneous reads', async function() {
 
-		let dbpf = new DBPF(resource('cement.sc4lot'));
+		let dbpf = new DBPF(resource('cement.SC4Lot'));
 		let entry = dbpf.find({ type: FileType.Exemplar })!;
 		let tasks = [
 			entry.readAsync(),
@@ -248,7 +248,7 @@ describe('A DBPF file', function() {
 
 		it('finds entries by TGI', function() {
 
-			let dbpf = new DBPF(resource('cement.sc4lot'));
+			let dbpf = new DBPF(resource('cement.SC4Lot'));
 			for (let entry of dbpf) {
 				let queried = dbpf.find(entry.type, entry.group, entry.instance);
 				expect(queried).to.equal(entry);
@@ -258,7 +258,7 @@ describe('A DBPF file', function() {
 
 		it('automatically figures out the return type of `.read()', function() {
 
-			let dbpf = new DBPF(resource('cement.sc4lot'));
+			let dbpf = new DBPF(resource('cement.SC4Lot'));
 			let entry = dbpf.find({
 				type: FileType.Exemplar,
 				group: 0x7cc07882

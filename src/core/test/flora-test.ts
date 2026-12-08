@@ -8,7 +8,7 @@ describe('The flora subfile', function() {
 
 	it('should be parsed & serialized correctly', function() {
 
-		let dbpf = new DBPF(resource('city - rci.sc4'));
+		let dbpf = new DBPF(resource('City - RCI.sc4'));
 
 		let entry = dbpf.find({ type: FileType.Flora });
 		let flora = entry!.read();
