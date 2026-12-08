@@ -19,8 +19,8 @@ describe('#createSubmenuPatch()', function() {
 		expect(menu).to.eql([0x12345678]);
 		let targets = cohort.get('ExemplarPatchTargets');
 		expect(targets).to.eql([
-			0x27d79b48, 0x69420ae3,
 			0x27d79b48, 0xc9448e91,
+			0x27d79b48, 0x69420ae3,
 		]);
 
 	});
