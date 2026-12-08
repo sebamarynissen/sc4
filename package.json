@@ -27,7 +27,7 @@
       "default": "./lib/cli/prompts/index.js"
     },
     "#cli/commands": {
-      "@sc4/dev": "./src/cli/commands/index.ts",
+      "@sc4/dev": "./src/cli/commands/index.js",
       "default": "./lib/cli/commands/index.js"
     },
     "#cli/flows": {
