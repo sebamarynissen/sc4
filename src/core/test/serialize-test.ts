@@ -16,7 +16,7 @@ import { readRecordsAsBuffers } from '../helpers.js';
 // still the same. Note that for large cities, this can take some time.
 const files = [
 	'City - RCI.sc4',
-	'City - large developed.sc4',
+	'City - Large developed.sc4',
 	'City - Wayside.sc4',
 	'God mode.sc4',
 ];

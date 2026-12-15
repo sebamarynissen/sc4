@@ -10,7 +10,7 @@ describe('The Exemplar file', function() {
 	it('should serialize to a buffer correctly', function() {
 
 		// Read an exemplar from a sample dbpf first.
-		let file = resource('cement.sc4lot');
+		let file = resource('cement.SC4Lot');
 		let buff = fs.readFileSync(file);
 		let dbpf = new DBPF(buff);
 

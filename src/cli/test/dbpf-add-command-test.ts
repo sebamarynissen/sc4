@@ -55,7 +55,7 @@ describe('The dbpfAdd() command', function() {
 
 	it('adds an entire DBPF file to a DBPF', async function() {
 
-		const source = new DBPF(resource('cement.sc4lot'));
+		const source = new DBPF(resource('cement.SC4Lot'));
 		const cwd = output('dbpf_add_dbpf_test');
 		await fs.promises.rm(cwd, { recursive: true, force: true });
 		await fs.promises.mkdir(cwd, { recursive: true });

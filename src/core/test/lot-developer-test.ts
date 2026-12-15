@@ -8,7 +8,7 @@ import { resource } from '#test/files.js';
 describe('The LotDeveloper Subfile', function() {
 
 	it('should read small city tiles', function() {
-		let file = resource('city - RCI.sc4');
+		let file = resource('City - RCI.sc4');
 		let dbpf = new Savegame(fs.readFileSync(file));
 
 		let { buildings } = dbpf;

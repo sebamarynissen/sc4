@@ -24,7 +24,7 @@ describe('#cSC4City', function() {
 	});
 
 	it('parses a medium tile', function() {
-		let dbpf = new Savegame(resource('City - medium.sc4'));
+		let dbpf = new Savegame(resource('City - Medium.sc4'));
 		let entry = dbpf.find({ type: FileType.cSC4City })!;
 		let city = entry.read();
 		expect(city.date).to.eql(SimulatorDate.fromYearMonthDay(2000, 1, 11));
@@ -39,7 +39,7 @@ describe('#cSC4City', function() {
 	});
 
 	it('parses a large tile', function() {
-		let dbpf = new Savegame(resource('City - large developed.sc4'));
+		let dbpf = new Savegame(resource('City - Large developed.sc4'));
 		let entry = dbpf.find({ type: FileType.cSC4City })!;
 		let city = entry.read();
 		expect(city.date).to.eql(SimulatorDate.fromYearMonthDay(2052, 1, 17));

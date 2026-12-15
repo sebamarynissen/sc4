@@ -152,7 +152,7 @@ export class SubmenuPatcher {
 			// Read in all dbpfs from the files that we've collected.
 			dbpfs = [];
 			let glob = new FileScanner(globsOrFiles, { cwd: directory });
-			let files = await glob.walk();
+			let files = (await glob.walk()).sort();
 			for (let file of files) {
 
 				// We won't try to read in anything else than .dat or .sc4lot 

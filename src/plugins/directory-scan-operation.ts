@@ -4,9 +4,7 @@ import { DBPF, FileType, type Entry } from 'sc4/core';
 import createLoadComparator from './create-load-comparator.js';
 import type PluginIndex from './plugin-index.js';
 
-export type Glob = {
-	[Symbol.asyncIterator]: () => AsyncGenerator<File | string, void, void>;
-}
+export type Glob = AsyncIterable<File | string>;
 
 type QueueItem = {
 	dbpf: DBPF;

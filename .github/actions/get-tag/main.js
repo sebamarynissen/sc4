@@ -1,5 +1,5 @@
-import github from '@actions/github';
-import core from '@actions/core';
+import * as github from '@actions/github';
+import * as core from '@actions/core';
 
 if (github.context.eventName === 'pull_request') {
 	let labels = github.context.payload.pull_request.labels.map(label => label.name);
