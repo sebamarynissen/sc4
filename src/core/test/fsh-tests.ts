@@ -4,7 +4,7 @@ import DBPF from '../dbpf.js';
 import { resource } from '#test/files.js';
 import FileType from '../file-types.js';
 import { expect } from 'chai';
-import FSH from '../fsh.js';
+import FSH, { FSHEntry } from '../fsh.js';
 
 describe('The FSH file type', function() {
 
@@ -68,6 +68,31 @@ describe('The FSH file type', function() {
 			0, 0, 0, 0xff,
 			0, 0, 0, 0xff,
 		]));
+
+	});
+
+	it('serializes an FSH that was parsed from a BAT export', function() {
+
+		let dbpf = new DBPF(resource('DiegoDL-432ParkAvenue-LM-DN/DiegoDL-432ParkAvenue-LM-DN.SC4Model'));
+		let entry = dbpf.find({ type: FileType.FSH, instance: 0x30000 })!;
+		let source = entry.decompress();
+		let fsh = entry.read();
+		let buffer = fsh.toBuffer();
+		expect(buffer).to.eql(source);
+
+	});
+
+	it('creates a 32-bit FSH from an RGBA bitmap', function() {
+
+		let rgba = new Uint8Array([
+			255, 0, 0, 255, 0, 255, 0, 128,
+			0, 0, 255, 0, 10, 20, 30, 40,
+		]);
+		let fsh = new FSH([FSHEntry.fromRGBA({ width: 2, height: 2, rgba })]);
+		let clone = new FSH().parse(fsh.toBuffer());
+		expect(clone.entries).to.have.length(1);
+		expect(clone.image.code).to.equal(0x7d);
+		expect(clone.image.decompress()).to.eql(rgba);
 
 	});
 

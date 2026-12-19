@@ -21,8 +21,11 @@ import {
 export class FSH {
 	static [kFileType] = FileType.FSH;
 	size = 0;
-	directoryId = '';
+	directoryId = 'G264';
 	entries: FSHEntry[] = [];
+	constructor(entries: FSHEntry[] = []) {
+		this.entries = entries;
+	}
 	parse(streamOrBuffer: Stream | Uint8Array) {
 		let rs = new Stream(streamOrBuffer);
 		const id = rs.string(4);
@@ -51,6 +54,31 @@ export class FSH {
 		}
 		return this;
 
+	}
+
+	// ## toBuffer()
+	// Serializes the FSH. Only the base image of every entry is written, 
+	// mipmaps are not supported when writing (yet).
+	toBuffer(): Uint8Array {
+		let chunks = this.entries.map(entry => entry.toBuffer());
+		let headerSize = 16 + 8*this.entries.length;
+		let total = headerSize + chunks.reduce((sum, c) => sum + c.length, 0);
+		let out = new Uint8Array(total);
+		let view = new DataView(out.buffer);
+		let enc = new TextEncoder();
+		out.set(enc.encode('SHPI'), 0);
+		view.setUint32(4, total, true);
+		view.setUint32(8, this.entries.length, true);
+		out.set(enc.encode(this.directoryId.padEnd(4, ' ').slice(0, 4)), 12);
+		let offset = headerSize;
+		this.entries.forEach((entry, i) => {
+			let pos = 16 + 8*i;
+			out.set(enc.encode(entry.name.padEnd(4, ' ').slice(0, 4)), pos);
+			view.setUint32(pos+4, offset, true);
+			out.set(chunks[i], offset);
+			offset += chunks[i].length;
+		});
+		return out;
 	}
 
 	// ## get image()
@@ -82,6 +110,51 @@ export class FSHEntry {
 	mipmaps: FSHImageData[] = [];
 	constructor(opts: FSHEntryOptions) {
 		this.name = opts.name ?? '0000';
+	}
+
+	// ## static fromRGBA(opts)
+	// Creates an FSH entry from a raw RGBA bitmap, stored as an uncompressed 
+	// 32-bit (0x7d) image. That's lossless and trivial to produce, at the cost 
+	// of file size compared to DXT.
+	static fromRGBA(opts: { name?: string, width: number, height: number, rgba: Uint8Array }) {
+		let { width, height, rgba } = opts;
+		if (rgba.length !== width*height*4) {
+			throw new RangeError('RGBA buffer does not match the dimensions');
+		}
+		let data = new Uint8Array(rgba.length);
+		for (let i = 0; i < rgba.length; i += 4) {
+			data[i] = rgba[i+2];
+			data[i+1] = rgba[i+1];
+			data[i+2] = rgba[i];
+			data[i+3] = rgba[i+3];
+		}
+		let entry = new FSHEntry({ name: opts.name });
+		entry.id = 0x7d;
+		entry.width = width;
+		entry.height = height;
+		entry.mipmaps = [new FSHImageData({ code: 0x7d, width, height, data })];
+		return entry;
+	}
+
+	// ## toBuffer()
+	// Serializes the entry header and the base image data.
+	toBuffer(): Uint8Array {
+		let image = this.image;
+		if (!image.data) {
+			throw new Error('Cannot write an FSH image without encoded data');
+		}
+		let out = new Uint8Array(16 + image.data.length);
+		let view = new DataView(out.buffer);
+		out[0] = image.code;
+		// The 3 bytes size field is 0 for uncompressed images.
+		view.setUint16(4, image.width, true);
+		view.setUint16(6, image.height, true);
+		view.setUint16(8, this.center[0], true);
+		view.setUint16(10, this.center[1], true);
+		view.setUint16(12, this.offset[0] & 0xffff, true);
+		view.setUint16(14, this.offset[1] & 0xffff, true);
+		out.set(image.data, 16);
+		return out;
 	}
 
 	// ## get image()

@@ -109,7 +109,7 @@ function section(rs: Stream, signature: string) {
 }
 
 const VERTEX_FORMAT = 0x80004001;
-class VertexGroup {
+export class VertexGroup {
 	flags = 0;
 	format: number = VERTEX_FORMAT;
 	vertices: Vertex[] = [];
@@ -128,7 +128,7 @@ class VertexGroup {
 	}
 }
 
-class Vertex {
+export class Vertex {
 	x = 0;
 	y = 0;
 	z = 0;
@@ -151,7 +151,7 @@ class Vertex {
 	}
 }
 
-class PrimGroup {
+export class PrimGroup {
 	type = 0;
 	first = 0;
 	numIndex = 0;
@@ -168,7 +168,7 @@ class PrimGroup {
 	}
 }
 
-class MaterialGroup {
+export class MaterialGroup {
 	flags = 0;
 	alphaFunc = 0;
 	depthFunc = 0;
@@ -208,7 +208,7 @@ class MaterialGroup {
 	}
 }
 
-class MaterialGroupTexture {
+export class MaterialGroupTexture {
 	minor = 3;
 	id = 0;
 	wrapU = 0;
@@ -287,7 +287,7 @@ type BlockIndex = {
 	prim: number;
 	material: number;
 };
-class AnimationGroup {
+export class AnimationGroup {
 	flags = 0;
 	name = '';
 	blocks: BlockIndex[] = [];
