@@ -1,110 +1,149 @@
 // # build.ts
-// Generates the small brick shop as a .SC4Model file: 5 zoom levels x 4
-// rotations, each with its own S3D and FSH texture - the layout BAT exports.
-// Also writes a matching .SC4Desc (building exemplar) and .SC4Lot (lot config).
-// Usage: npx tsx dev/bat/build.ts [output.SC4Model]
+// Bakes a "true" 3D scene into a SimCity 4 plugin: renders it with the game's
+// camera, pastes the renders on cardboard boxes (S3D + FSH for 5 zooms x 4
+// rotations), and writes a building exemplar (.SC4Desc) and a plopable lot
+// (.SC4Lot) around it.
+//
+//   npx tsx dev/bat/build.ts [scene.ts] [out/Name]
+//
+// Needs: npm i --no-save three playwright esbuild
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DBPF, FileType } from '../../src/core/index.js';
-import S3D, {
-	VertexGroup, Vertex, PrimGroup, MaterialGroup, MaterialGroupTexture, AnimationGroup,
-} from '../../src/core/s3d.js';
-import FSH, { FSHEntry } from '../../src/core/fsh.js';
+import { Bitmap, Image } from './bitmap.js';
+import { openSession } from './render.js';
+import { bakeAll, fshFor, type BakedView } from './bake.js';
 import { createLotFiles } from './exemplars.js';
-import {
-	defaults, createFaces, packAtlas, paintAtlas, buildMesh, shadeFor,
-} from './shop.js';
 
-export const GROUP = 0x5bc4a1f0;
-export const BASE = 0x00020000;
-export const NAME = 'BrickShop';
-// This is the name to look for in the game's lot plop list.
-export const PLOP_NAME = 'BuildingPlop_BrickShop';
+const [scenePath = path.join(import.meta.dirname, 'scenes/solow.ts'), outArg] = process.argv.slice(2);
+const { meta } = await import(pathToFileURL(path.resolve(scenePath)).href);
+const stem = (outArg ?? `dev/bat/out/${meta.name}`).replace(/\.(SC4Model|SC4Lot|SC4Desc|dat)$/i, '');
+fs.mkdirSync(path.dirname(path.resolve(stem)), { recursive: true });
 
-export function build(opts = {}) {
-	const o = { ...defaults, ...opts };
-	const faces = createFaces(o);
-	packAtlas(faces, o.atlas);
-	const atlas = paintAtlas(faces, o);
-	const dbpf = new DBPF();
-	const previews: Record<string, Buffer> = { atlas: atlas.toPNG() };
+const session = await openSession(scenePath);
+console.log('Rendering & baking...');
+const views = await bakeAll(session, { name: meta.name, base: meta.baseInstance });
 
-	for (let rotation = 0; rotation < 4; rotation++) {
-		// Bake the directional shading for this rotation into its own copy.
-		let texture = atlas.clone();
-		for (let face of faces) texture.shade(face.rect!, shadeFor(face, rotation));
-		previews[`rot${rotation}`] = texture.toPNG();
-		let mesh = buildMesh(faces, o, rotation);
-
-		for (let zoom = 0; zoom < 5; zoom++) {
-			let instance = BASE + zoom*0x100 + rotation*0x10;
-			let tag = `${instance.toString(16).padStart(8, '0')}_${NAME}_Z${zoom+1}S\0`;
-
-			let s3d = new S3D();
-			let vg = new VertexGroup();
-			vg.vertices = mesh.vertices.map(v => Object.assign(new Vertex(), v));
-			s3d.vertexGroups = [vg];
-			s3d.indexGroups = [mesh.indices];
-			let prim = new PrimGroup();
-			prim.numIndex = mesh.indices.length;
-			s3d.primGroups = [[prim]];
-			// These material settings are copied from a real BAT export.
-			let mat = new MaterialGroup();
-			Object.assign(mat, {
-				flags: 0xab, alphaFunc: 4, depthFunc: 3, sourceBlend: 1,
-				destBlend: 0, alphaThreshold: 0x7fff,
-			});
-			let tex = Object.assign(new MaterialGroupTexture(), {
-				minor: 5, id: instance, wrapU: 3, wrapV: 3, animRate: 33,
-				animMode: 2, name: tag,
-			});
-			mat.textures = [tex];
-			s3d.materialGroups = [mat];
-			let anim = new AnimationGroup();
-			anim.name = `${NAME}_Z${zoom+1}S_0\0`;
-			anim.blocks = [{ vertex: 0, index: 0, prim: 0, material: 0 }];
-			s3d.animations.numFrames = 1;
-			s3d.animations.playMode = 3;
-			s3d.animations.groups = [anim];
-			dbpf.add([FileType.S3D, GROUP, instance], s3d.toBuffer());
-
-			let fsh = new FSH([FSHEntry.fromRGBA({
-				name: 'FiSH', width: o.atlas, height: o.atlas, rgba: texture.data,
-			})]);
-			dbpf.add([FileType.FSH, GROUP, instance], fsh.toBuffer());
-		}
+// ## Model file
+const model = new DBPF();
+let textures = 0;
+for (let view of views) {
+	let instance = meta.baseInstance+(view.zoom-1)*0x100+view.rotation*0x10;
+	let s3d = model.add([FileType.S3D, meta.modelGroup, instance], view.s3d.toBuffer());
+	s3d.compressed = true;
+	for (let tile of view.tiles) {
+		let fsh = model.add([FileType.FSH, meta.modelGroup, tile.instance], fshFor(tile).toBuffer());
+		fsh.compressed = true;
+		textures++;
 	}
+}
+const modelBuffer = model.toBuffer();
+fs.writeFileSync(`${stem}.SC4Model`, modelBuffer);
+const mb = (n: number) => (n/1024/1024).toFixed(1);
+console.log(`Wrote ${stem}.SC4Model (${mb(modelBuffer.length)} MiB, ${views.length} S3D, ${textures} textures)`);
 
-	// The model's origin is the center of the lot. The awning pokes out of the
-	// front wall (+z), so take it into account for the bounds.
-	const maxZ = Math.max(...faces.flatMap(f => f.points.map(p => p[2])));
-	const height = Math.max(...faces.flatMap(f => f.points.map(p => p[1])));
-	const lotFiles = createLotFiles({
-		name: PLOP_NAME,
-		description: 'Procedurally generated brick shop (BAT proof of concept).',
-		modelGroup: GROUP,
-		modelInstance: BASE,
-		bounds: { minX: -o.width/2, maxX: o.width/2, minZ: -o.depth/2, maxZ, height },
-		buildingGroup: 0x6e3b1d42,
-		buildingInstance: 0x7a15c3d9,
-		lotInstance: 0x4c8e2b17,
-		guid: 0x3f7a9c21,
+// ## Lot & building
+const front = views.find(v => v.zoom === 5 && v.rotation === 0)!.box;
+const tiles: [number, number] = [
+	Math.max(1, Math.ceil(Math.max(-front.min[0], front.max[0])*2/16)),
+	Math.max(1, Math.ceil(Math.max(-front.min[2], front.max[2])*2/16)),
+];
+const { desc, lot } = createLotFiles({
+	name: meta.plopName,
+	description: meta.description,
+	modelGroup: meta.modelGroup,
+	modelInstance: meta.baseInstance,
+	bounds: {
+		minX: front.min[0], maxX: front.max[0], minZ: front.min[2], maxZ: front.max[2],
+		height: front.max[1],
+	},
+	buildingGroup: meta.buildingGroup,
+	buildingInstance: meta.buildingInstance,
+	lotInstance: meta.lotInstance,
+	guid: meta.guid,
+	tiles,
+});
+for (let [ext, file] of [['SC4Desc', desc], ['SC4Lot', lot]] as const) {
+	let buffer = file.toBuffer();
+	fs.writeFileSync(`${stem}.${ext}`, buffer);
+	console.log(`Wrote ${stem}.${ext} (${buffer.length} bytes)`);
+}
+console.log(`Lot size ${tiles[0]}x${tiles[1]}. Look for "${meta.plopName}" in the game.`);
+
+// ## Verification
+// Read the written model back through the sc4 parsers and render the boxes
+// with the same camera as the true render. They should be identical apart
+// from antialiasing on the silhouette.
+function groupsFrom(dbpf: DBPF, instance: number) {
+	let s3d: any = dbpf.find({ type: FileType.S3D, instance })!.read();
+	return s3d.vertexGroups.map((vg: any, g: number) => {
+		let id = s3d.materialGroups[g].textures[0].id;
+		let img = (dbpf.find({ type: FileType.FSH, instance: id })!.read() as any).image;
+		return {
+			positions: vg.vertices.flatMap((v: any) => [v.x, v.y, v.z]),
+			uvs: vg.vertices.flatMap((v: any) => [v.u, v.v]),
+			indices: s3d.indexGroups[g],
+			texture: {
+				width: img.width, height: img.height,
+				data: Buffer.from(img.decompress()).toString('base64'),
+			},
+		};
 	});
-	return { dbpf, ...lotFiles, previews, faces, options: o };
+}
+const reread = new DBPF(modelBuffer);
+const composite = (img: Image) => img.toBitmap([190, 196, 200]);
+function diffOf(a: Image, b: Image) {
+	let out = new Bitmap(a.width, a.height), sum = 0, n = 0, bad = 0;
+	for (let i = 0; i < a.width*a.height; i++) {
+		let ia = a.data[i*4+3], ib = b.data[i*4+3];
+		let used = ia > 0.02 || ib > 0.02;
+		let d = 0;
+		for (let c = 0; c < 3; c++) {
+			let va = 255*a.data[i*4+c]+190*(1-ia), vb = 255*b.data[i*4+c]+190*(1-ib);
+			d = Math.max(d, Math.abs(va-vb));
+		}
+		if (used) { sum += d; n++; if (d > 32) bad++; }
+		let v = Math.min(255, d*4);
+		out.data.set([v, v, v, 255], i*4);
+	}
+	return { bitmap: out, mean: sum/n, bad: bad/n };
+}
+function sideBySide(bitmaps: Bitmap[], gap = 8, bg = [255, 255, 255]) {
+	let w = bitmaps.reduce((s, b) => s+b.width, 0)+gap*(bitmaps.length-1);
+	let h = Math.max(...bitmaps.map(b => b.height));
+	let out = new Bitmap(w, h);
+	for (let i = 0; i < w*h; i++) out.data.set([...bg, 255], i*4);
+	let x0 = 0;
+	for (let b of bitmaps) {
+		for (let y = 0; y < b.height; y++) {
+			out.data.set(b.data.subarray(y*b.width*4, (y+1)*b.width*4), (y*w+x0)*4);
+		}
+		x0 += b.width+gap;
+	}
+	return out;
 }
 
-if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
-	let out = process.argv[2] ?? 'BrickShop.SC4Model';
-	let { dbpf, desc, lot, previews } = build();
-	let stem = out.replace(/\.(SC4Model|SC4Lot|SC4Desc|dat)$/i, '');
-	fs.mkdirSync(path.dirname(path.resolve(stem)), { recursive: true });
-	for (let [ext, file] of [['SC4Model', dbpf], ['SC4Desc', desc], ['SC4Lot', lot]] as const) {
-		let buffer = file.toBuffer();
-		fs.writeFileSync(`${stem}.${ext}`, buffer);
-		console.log(`Wrote ${stem}.${ext} (${(buffer.length/1024).toFixed(1)} KiB, ${file.entries.length} entries)`);
+console.log('Verifying the baked boxes against the true render...');
+const trueShots: Bitmap[] = [], bakedShots: Bitmap[] = [], diffShots: Bitmap[] = [];
+for (let view of views) {
+	if (view.zoom !== 5 && view.zoom !== 3) continue;
+	let instance = meta.baseInstance+(view.zoom-1)*0x100+view.rotation*0x10;
+	let baked = await session.renderBaked(view.zoom, view.window, groupsFrom(reread, instance));
+	let { bitmap, mean, bad } = diffOf(view.image, baked);
+	console.log(`  zoom ${view.zoom} rotation ${view.rotation}: ${view.tiles.length} textures, mean error ${mean.toFixed(2)}/255, ${(100*bad).toFixed(2)}% of pixels off by more than 32`);
+	if (view.zoom === 5) {
+		trueShots.push(composite(view.image));
+		bakedShots.push(composite(baked));
+		diffShots.push(bitmap);
 	}
-	for (let [name, png] of Object.entries(previews)) {
-		fs.writeFileSync(`${stem}-${name}.png`, png);
-	}
-	console.log(`Look for "${PLOP_NAME}" in the game.`);
 }
+fs.writeFileSync(`${stem}-true.png`, sideBySide(trueShots).toPNG());
+fs.writeFileSync(`${stem}-baked.png`, sideBySide(bakedShots).toPNG());
+fs.writeFileSync(`${stem}-compare.png`, sideBySide([trueShots[0], bakedShots[0], diffShots[0]]).toPNG());
+// The same box at every zoom level, to see the lower detail levels.
+fs.writeFileSync(`${stem}-zooms.png`, sideBySide(
+	views.filter(v => v.rotation === 0).reverse().map(v => composite(v.image)),
+).toPNG());
+await session.close();
+console.log('Done.');

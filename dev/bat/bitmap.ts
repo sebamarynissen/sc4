@@ -75,3 +75,100 @@ export function rng(seed: number) {
 		return ((t ^ t >>> 14) >>> 0) / 4294967296;
 	};
 }
+
+// ## Premultiplied float images
+// The renderer hands us premultiplied RGBA. All resampling happens in that
+// space, and only at the very end do we convert to straight alpha for the FSH.
+export class Image {
+	constructor(
+		public width: number,
+		public height: number,
+		public data: Float32Array = new Float32Array(width*height*4),
+	) {}
+
+	static fromPremultipliedBytes(width: number, height: number, bytes: Uint8Array) {
+		let data = new Float32Array(bytes.length);
+		for (let i = 0; i < bytes.length; i++) data[i] = bytes[i]/255;
+		return new Image(width, height, data);
+	}
+
+	// Box-filters down by an integer factor.
+	downsample(factor: number) {
+		if (factor === 1) return this;
+		let w = Math.floor(this.width/factor), h = Math.floor(this.height/factor);
+		let out = new Image(w, h);
+		let norm = 1/(factor*factor);
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				let acc = [0, 0, 0, 0];
+				for (let j = 0; j < factor; j++) {
+					for (let i = 0; i < factor; i++) {
+						let k = ((y*factor+j)*this.width+(x*factor+i))*4;
+						acc[0] += this.data[k]; acc[1] += this.data[k+1];
+						acc[2] += this.data[k+2]; acc[3] += this.data[k+3];
+					}
+				}
+				let o = (y*w+x)*4;
+				for (let c = 0; c < 4; c++) out.data[o+c] = acc[c]*norm;
+			}
+		}
+		return out;
+	}
+
+	// Cuts out a rectangle, converting to straight-alpha 8-bit RGBA into a
+	// texture of the given (power of two) size. Anything outside the image is
+	// transparent. Colors of transparent texels are smeared out from their
+	// opaque neighbours so that bilinear filtering doesn't create dark edges.
+	crop(x0: number, y0: number, w: number, h: number, texW: number, texH: number) {
+		let out = new Uint8Array(texW*texH*4);
+		let filled = new Uint8Array(texW*texH);
+		for (let y = 0; y < Math.min(h, texH); y++) {
+			for (let x = 0; x < Math.min(w, texW); x++) {
+				let sx = x0+x, sy = y0+y;
+				if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) continue;
+				let k = (sy*this.width+sx)*4, o = (y*texW+x)*4;
+				let a = this.data[k+3];
+				if (a <= 0.002) continue;
+				for (let c = 0; c < 3; c++) {
+					out[o+c] = Math.round(Math.min(1, this.data[k+c]/a)*255);
+				}
+				out[o+3] = Math.round(Math.min(1, a)*255);
+				filled[y*texW+x] = 1;
+			}
+		}
+		for (let pass = 0; pass < 4; pass++) {
+			let next = filled.slice();
+			for (let y = 0; y < texH; y++) {
+				for (let x = 0; x < texW; x++) {
+					if (filled[y*texW+x]) continue;
+					let r = 0, g = 0, b = 0, n = 0;
+					for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+						let nx = x+i, ny = y+j;
+						if (nx < 0 || ny < 0 || nx >= texW || ny >= texH || !filled[ny*texW+nx]) continue;
+						let o = (ny*texW+nx)*4;
+						r += out[o]; g += out[o+1]; b += out[o+2]; n++;
+					}
+					if (!n) continue;
+					let o = (y*texW+x)*4;
+					out[o] = r/n; out[o+1] = g/n; out[o+2] = b/n;
+					next[y*texW+x] = 1;
+				}
+			}
+			filled = next;
+		}
+		return out;
+	}
+
+	// Straight 8-bit RGBA over a plain background, for previews.
+	toBitmap(background: RGB = [223, 230, 234]) {
+		let bmp = new Bitmap(this.width, this.height);
+		for (let i = 0; i < this.width*this.height; i++) {
+			let a = Math.min(1, this.data[i*4+3]);
+			for (let c = 0; c < 3; c++) {
+				bmp.data[i*4+c] = Math.round(Math.min(255, 255*this.data[i*4+c]+background[c]*(1-a)));
+			}
+			bmp.data[i*4+3] = 255;
+		}
+		return bmp;
+	}
+}

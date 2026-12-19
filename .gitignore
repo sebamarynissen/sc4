@@ -5,3 +5,5 @@ lib/**
 .env
 
 test/output/**
+
+dev/bat/out/**
