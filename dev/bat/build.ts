@@ -1,6 +1,7 @@
 // # build.ts
 // Generates the small brick shop as a .SC4Model file: 5 zoom levels x 4
 // rotations, each with its own S3D and FSH texture - the layout BAT exports.
+// Also writes a matching .SC4Desc (building exemplar) and .SC4Lot (lot config).
 // Usage: npx tsx dev/bat/build.ts [output.SC4Model]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import S3D, {
 	VertexGroup, Vertex, PrimGroup, MaterialGroup, MaterialGroupTexture, AnimationGroup,
 } from '../../src/core/s3d.js';
 import FSH, { FSHEntry } from '../../src/core/fsh.js';
+import { createLotFiles } from './exemplars.js';
 import {
 	defaults, createFaces, packAtlas, paintAtlas, buildMesh, shadeFor,
 } from './shop.js';
@@ -16,6 +18,8 @@ import {
 export const GROUP = 0x5bc4a1f0;
 export const BASE = 0x00020000;
 export const NAME = 'BrickShop';
+// This is the name to look for in the game's lot plop list.
+export const PLOP_NAME = 'BuildingPlop_BrickShop';
 
 export function build(opts = {}) {
 	const o = { ...defaults, ...opts };
@@ -70,17 +74,37 @@ export function build(opts = {}) {
 			dbpf.add([FileType.FSH, GROUP, instance], fsh.toBuffer());
 		}
 	}
-	return { dbpf, previews, faces, options: o };
+
+	// The model's origin is the center of the lot. The awning pokes out of the
+	// front wall (+z), so take it into account for the bounds.
+	const maxZ = Math.max(...faces.flatMap(f => f.points.map(p => p[2])));
+	const height = Math.max(...faces.flatMap(f => f.points.map(p => p[1])));
+	const lotFiles = createLotFiles({
+		name: PLOP_NAME,
+		description: 'Procedurally generated brick shop (BAT proof of concept).',
+		modelGroup: GROUP,
+		modelInstance: BASE,
+		bounds: { minX: -o.width/2, maxX: o.width/2, minZ: -o.depth/2, maxZ, height },
+		buildingGroup: 0x6e3b1d42,
+		buildingInstance: 0x7a15c3d9,
+		lotInstance: 0x4c8e2b17,
+		guid: 0x3f7a9c21,
+	});
+	return { dbpf, ...lotFiles, previews, faces, options: o };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
 	let out = process.argv[2] ?? 'BrickShop.SC4Model';
-	let { dbpf, previews } = build();
-	fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-	let buffer = dbpf.toBuffer();
-	fs.writeFileSync(out, buffer);
-	for (let [name, png] of Object.entries(previews)) {
-		fs.writeFileSync(out.replace(/\.SC4Model$/i, `-${name}.png`), png);
+	let { dbpf, desc, lot, previews } = build();
+	let stem = out.replace(/\.(SC4Model|SC4Lot|SC4Desc|dat)$/i, '');
+	fs.mkdirSync(path.dirname(path.resolve(stem)), { recursive: true });
+	for (let [ext, file] of [['SC4Model', dbpf], ['SC4Desc', desc], ['SC4Lot', lot]] as const) {
+		let buffer = file.toBuffer();
+		fs.writeFileSync(`${stem}.${ext}`, buffer);
+		console.log(`Wrote ${stem}.${ext} (${(buffer.length/1024).toFixed(1)} KiB, ${file.entries.length} entries)`);
 	}
-	console.log(`Wrote ${out} (${(buffer.length/1024).toFixed(0)} KiB, ${dbpf.entries.length} entries)`);
+	for (let [name, png] of Object.entries(previews)) {
+		fs.writeFileSync(`${stem}-${name}.png`, png);
+	}
+	console.log(`Look for "${PLOP_NAME}" in the game.`);
 }
